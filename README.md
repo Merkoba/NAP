@@ -29,19 +29,8 @@ $ cook --outpt=menu.txt pizza
 nimble install nap
 ```
 
-Requirements:
-
-- Nim **2.0** or newer
-- **PCRE2** (`libpcre2-8`) available at runtime. It is loaded dynamically, so
-  only the shared library is needed, not headers.
-
-| Platform        | Package                            |
-| --------------- | ---------------------------------- |
-| Debian / Ubuntu | `libpcre2-8-0`                     |
-| Fedora / RHEL   | `pcre2`                            |
-| Arch            | `pcre2`                            |
-| macOS (Homebrew)| `pcre2`                            |
-| NixOS           | `pcre2` (e.g. `nix-shell -p pcre2`) |
+Requires Nim **2.0** or newer. nap has no other dependencies: it uses only the
+standard library, with no regex engine or C libraries.
 
 ## Quick start
 
@@ -168,8 +157,11 @@ let b = get_arg("color").get_bool()   # accepts true/false, yes/no, on/off, 1/0
 - **Positionals:** they now fill registered arguments one by one, as documented,
   instead of being joined into a single string. Extras go to `get_argtail()` as
   separate items, and the tail no longer repeats the first argument.
-- **Values need `=`:** `--name` without `=value` is now an error even when the
-  option has a default (before, the default was silently kept).
+- **Missing `=value` with a default:** values have always been given as
+  `--name=value` (or `--name:value`). Writing `--name` alone, or
+  `--name value`, was already an error, except when the option had a default:
+  then the default was silently kept and `value` became a positional. That
+  case is now an error too.
 - **Short-only options:** `-x` options registered without an `alt` now work
   (before, they made the program exit silently).
 - **Short value with long alt:** `add_arg(name="o", kind="value", alt="output")`
@@ -177,18 +169,15 @@ let b = get_arg("color").get_bool()   # accepts true/false, yes/no, on/off, 1/0
 - **Lone `-`:** a lone `-` is a positional and no longer stops option parsing.
 - **`--help` after `--`:** it is treated as a positional.
 - **`print_help()`:** it no longer exits when no arguments are registered.
-- **Requirements:** Nim ≥ 2.0 and PCRE2 (`libpcre2-8`) instead of PCRE1.
+- **Requirements:** Nim ≥ 2.0. The dependency on `std/nre` (and the PCRE1
+  C library) is gone, so nap now uses only the standard library.
 
 ## Development
 
 ```sh
-nimble test          # unit + end-to-end tests (needs libpcre2-8)
+nimble test          # unit + end-to-end tests
 ./test.sh --help     # run the integration demo program
 ```
-
-nap uses PCRE2 through a tiny dynamic binding in `src/nap/pcre2.nim`
-(`re`, `replace`), replacing Nim's PCRE1-based `std/nre`, which newer
-distributions no longer ship.
 
 ## License
 

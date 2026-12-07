@@ -1,5 +1,4 @@
 import std/[unittest, osproc, os, strutils]
-import nap/pcre2
 
 const app = currentSourcePath.parentDir / "fixtures" / "app".addFileExt(ExeExt)
 
@@ -12,18 +11,6 @@ proc line(output, name: string): string =
   for l in output.splitLines:
     if l.startsWith(name & " "): return l
   ""
-
-suite "pcre2":
-  test "replace":
-    check "#hello".replace(re"^#", "") == "hello"
-    check "a1b22c".replace(re"\d+", "-") == "a-b-c"
-    check "ñandú".replace(re"(.)(.)", "$2$1") == "añdnú"
-    check "".replace(re"x", "y") == ""
-    check "aaaa".replace(re"a", "bbbbbbbb") == "b".repeat(32)
-
-  test "invalid pattern raises":
-    expect RegexError:
-      discard re"(unclosed"
 
 suite "parsing":
   setup:

@@ -1,5 +1,4 @@
 import std/[editdistance, strformat, strutils, parseopt, terminal]
-import nap/pcre2
 import types
 
 # Find the similarity between two strings
@@ -33,7 +32,9 @@ proc print*(s:string, kind:string) =
   of "content2":
     echo &"   {ansiForegroundColorCode(fgCyan)}{s.strip()}{ansiResetCode}"
   of "comment":
-    let s2 = s.replace(re"^#", "").strip()
+    var s2 = s
+    s2.removePrefix("#")
+    s2 = s2.strip()
     echo &"   {ansiStyleCode(styleItalic)}{s2}{ansiResetCode}"
   else: echo s
 
