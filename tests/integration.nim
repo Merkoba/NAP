@@ -1,4 +1,4 @@
-import pkg/nap
+import nap
 
 # Add arguments
 add_arg(name="a", kind="flag", help="Annotate a notation", alt="acorn")

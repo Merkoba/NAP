@@ -1,4 +1,5 @@
-import std/[editdistance, strformat, strutils, parseopt, terminal, nre]
+import std/[editdistance, strformat, strutils, parseopt, terminal]
+import nap/pcre2
 import types
 
 # Find the similarity between two strings

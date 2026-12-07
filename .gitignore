@@ -1,2 +1,5 @@
 src/test
+tests/tnap
 tests/integration
+tests/fixtures/app
+*.exe

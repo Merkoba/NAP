@@ -1,140 +1,195 @@
-## Example Usage
+# nap
 
-Register arguments:
+A small, friendly command-line argument parser for [Nim](https://nim-lang.org).
+
+Register your flags, values and positional arguments, call `parse_args()`, and
+nap handles the rest: prefix matching, short/long aliases, repeated flags,
+multi-value options, typo suggestions and a colorful `--help`.
+
+```text
+$ cook --verb -n=Joe --name=Bill pizza oven
+$ cook --outpt=menu.txt pizza
+'--outpt' is not a valid value flag. Maybe you meant --output value flag ?
+```
+
+## Features
+
+- **Flags** (`-v`, `--verbose`), **values** (`-o=file`, `--output=file`) and **positional arguments**
+- Short ↔ long **aliases** (`-v` / `--verbose`)
+- **Unambiguous prefixes** of long names work (`--verb` → `--verbose`)
+- **Combined short flags** and repeat counts (`-vvv` → `count == 3`)
+- **Multi-value** options with defaults (`--name=a --name=b`)
+- `--` ends option parsing, a lone `-` is treated as a positional (stdin convention)
+- Generated `--help` with headers, examples and notes; `--version` prints the headers
+- Errors go to **stderr** with **exit code 1**
+
+## Installation
+
+```sh
+nimble install nap
+```
+
+Requirements:
+
+- Nim **2.0** or newer
+- **PCRE2** (`libpcre2-8`) available at runtime. It is loaded dynamically, so
+  only the shared library is needed, not headers.
+
+| Platform        | Package                            |
+| --------------- | ---------------------------------- |
+| Debian / Ubuntu | `libpcre2-8-0`                     |
+| Fedora / RHEL   | `pcre2`                            |
+| Arch            | `pcre2`                            |
+| macOS (Homebrew)| `pcre2`                            |
+| NixOS           | `pcre2` (e.g. `nix-shell -p pcre2`) |
+
+## Quick start
+
 ```nim
-add_arg(name="foo", kind="flag", help="Foo it")
-add_arg(name="path", kind="argument", required=true, help="Pathfinder Dir")
+import nap
 
-# Adding a `-b` alt to the `--bar` value flag
-# This will work with `--bar=x` and `-b=x`
-add_arg(name="bar", kind="value", required=false, help="Heaps Alloy", alt="b")
-let c = add_arg(name="catnip" kind="value" value="cosmic")
+add_header("Cook")
+add_header("Version 1.0.0")
 
-# Make a value flag that accepts multiple values
-# For instance myprogram --name=Joe --name=Bill
-# Default values can be sent as a list
-let name = add_arg(name="name", kind="value", multiple=true, values=["jaja", "jojo"], alt="n")
+let verbose = add_arg(name="verbose", kind="flag", alt="v", help="Talk more")
+let output  = add_arg(name="o", kind="value", alt="output", help="Where to write")
+let names   = add_arg(name="name", kind="value", alt="n", multiple=true,
+                      values=["guest"], help="Who is eating")
+let dish    = add_arg(name="dish", kind="argument", required=true, help="What to cook")
+let place   = add_arg(name="place", kind="argument", value="kitchen")
 
-# Examples are shown at the top of --help. 
-# Content is a string that can have multiple lines
-# If a line starts with # it is treated as a comment
-add_example(title="Cook the food", content="cook -mbv pizza\n#This makes the pizza\n#Very cool")
-
-# Information at the top
-add_header("MyProgram")
-add_header("Version 1.2.3")
-
-# Notes at the bottom
+add_example(title="Make a pizza", content="cook -v pizza oven\n#Cooks a pizza in the oven")
 add_note("Licensed under the FreeBeer public license")
-add_note("Made with industrial boots")
-```
 
-When ready start the argument parser.
-```nim
 parse_args()
+
+if verbose.used:
+  echo "verbosity: ", verbose.count
+
+echo "cooking ", dish.value, " in the ", place.value
+for n in names.values:
+  echo "serving ", n
+
+if output.used:
+  echo "writing to ", output.value
+
+# Positionals beyond the registered arguments
+echo get_argtail()
 ```
 
-Now it's ready to use:
+```text
+$ cook -vv --output=menu.txt -n=Joe -n=Bill pizza oven extra stuff
+verbosity: 2
+cooking pizza in the oven
+serving Joe
+serving Bill
+writing to menu.txt
+@["extra", "stuff"]
+```
+
+## Argument kinds
+
+| Kind         | Syntax on the command line        | Notes                                            |
+| ------------ | --------------------------------- | ------------------------------------------------ |
+| `"flag"`     | `-v`, `--verbose`, `-vvv`         | No value. Can repeat; see `count`.               |
+| `"value"`    | `-o=x`, `--output=x`, `--output:x`| Must be given a value with `=` or `:`.            |
+| `"argument"` | `pizza`                           | Filled in registration order.                    |
+
+A name of one character is a short option (`-x`); longer names are long
+options (`--xray`). An `alt` gives the other form: a long name takes a
+one-character alt and vice versa.
+
+## `add_arg` parameters
+
+| Parameter  | Type              | Description                                                                           |
+| ---------- | ----------------- | ------------------------------------------------------------------------------------- |
+| `name`     | `string`          | Name without dashes. Its length decides short vs long.                                 |
+| `kind`     | `string`          | `"flag"`, `"value"` or `"argument"`.                                                   |
+| `required` | `bool`            | For values and arguments: fail if missing.                                             |
+| `help`     | `string`          | Text shown in `--help`.                                                                |
+| `value`    | `string`          | Default value.                                                                         |
+| `alt`      | `string`          | Alternate short/long name for flags and values.                                         |
+| `multiple` | `bool`            | Values only: collect every occurrence into `values`.                                    |
+| `values`   | `openArray[string]` | Defaults for a `multiple` value. Replaced (not appended to) once the user passes any. |
+
+`add_arg` returns the `NapArg` object (and is `{.discardable.}`), so you can
+keep a handle or look it up later with `get_arg`.
+
+### Fields filled in by parsing
+
+| Field    | Description                                                   |
+| -------- | ------------------------------------------------------------- |
+| `used`   | `true` if the option/argument appeared on the command line.   |
+| `value`  | The parsed value (always a string), or the default.           |
+| `values` | All values of a `multiple` option.                            |
+| `count`  | How many times it appeared (`-vvv` → 3).                      |
+
+### Typed getters
+
 ```nim
-let foo = get_arg("foo")
-echo foo.used
-
-let bar = get_arg("bar")
-if bar.used:
-   echo bar.value
-
-# Parsing
-
-# Parse the arg into the proper type
-echo some_int_value.get_int()
-echo some_float_value.get_float()
-echo some_bool_value.get_bool()
-
-# Rest of the arguments
-let tail = get_argtail()
-for argument in tail:
-    echo argument
-
-# This will either print "cosmic" 
-# or a user submitted value
-echo c.value
-
-# Iterate through the multiple --name values
-for n in name:
-  echo n
+let n = get_arg("jobs").get_int()     # raises ValueError on bad input
+let r = get_arg("ratio").get_float()
+let b = get_arg("color").get_bool()   # accepts true/false, yes/no, on/off, 1/0
 ```
 
-## Properties
+## API
 
-`name (string):` The name of the argument. If the name is "bar" then it will be used as "--bar", if the name is "b" then it will be used as "-b". This means there's no need to specify if it's a short or long flag, as this is deduced automatically. In the case of arguments the name will be used in order. For instance if you register two arguments: "path" and "file", the first two arguments provided will fill those.
+| Proc                         | Description                                                    |
+| ---------------------------- | -------------------------------------------------------------- |
+| `add_arg(...)`               | Register a flag, value or argument.                            |
+| `parse_args(params)`         | Parse `params` (defaults to `commandLineParams()`).             |
+| `get_arg(name)`              | Get an argument by name or alt.                                |
+| `get_args()`                 | All registered arguments.                                      |
+| `get_argtail()`              | Positional arguments left over after filling the registered ones. |
+| `add_header(text)`           | Line shown at the top of `--help` and by `--version`.          |
+| `add_note(text)`             | Line shown at the bottom of `--help`.                          |
+| `add_example(title, content)`| Example for `--help`. Lines starting with `#` render as comments. |
+| `print_help()`               | Print the help screen.                                         |
+| `print_header()`             | Print the headers.                                             |
 
-`kind (string):` Available kinds are "flag", "value", and "argument". Flags are "-a" and "--abc". Values are "-a=x" and "--abc=x". Arguments are any unflagged input "myprogram /some/path"
+## Parsing rules
 
-`required (bool):` Whether the value is required. This only affects "value" and "argument" since there's no point in making a flag that doesn't take value required.
+- `--help` and `--version` are handled before anything else and exit with code 0.
+- A long option may be shortened to any **unambiguous prefix**. If a prefix
+  matches several options it is rejected (a required option wins over an
+  optional one).
+- Everything after `--` is positional, including things like `--help`.
+- Positionals fill `argument`s in the order they were registered; any extras
+  are available through `get_argtail()`.
+- On error (unknown option, missing value, missing required argument, flag given
+  a value, a single-valued option repeated) nap prints a message to stderr and
+  exits with code **1**. Unknown options get a "Maybe you meant…" suggestion.
 
-`help (string):` The message shown for the argument when using --help
+## Upgrading to 6.0.0
 
-`value (string):` A default value that is set initially on the object. Defaults to an empty string.
+6.0.0 fixes several long-standing parsing bugs, some of which change behavior:
 
-`alt (string):` This is used to make alts in flag and values. For instance -a and --acorn.
+- **Exit codes:** parse errors now exit with **1** (was 0) and print to stderr.
+- **Positionals:** they now fill registered arguments one by one, as documented,
+  instead of being joined into a single string. Extras go to `get_argtail()` as
+  separate items, and the tail no longer repeats the first argument.
+- **Values need `=`:** `--name` without `=value` is now an error even when the
+  option has a default (before, the default was silently kept).
+- **Short-only options:** `-x` options registered without an `alt` now work
+  (before, they made the program exit silently).
+- **Short value with long alt:** `add_arg(name="o", kind="value", alt="output")`
+  is now accepted.
+- **Lone `-`:** a lone `-` is a positional and no longer stops option parsing.
+- **`--help` after `--`:** it is treated as a positional.
+- **`print_help()`:** it no longer exits when no arguments are registered.
+- **Requirements:** Nim ≥ 2.0 and PCRE2 (`libpcre2-8`) instead of PCRE1.
 
-`multiple (bool):` Whether a value flag should add provided values to the values list instead of the value property.
+## Development
 
-`values (seq[string]):` When multiple is true add values to this list. When adding an arg it is received as an openarray[string] so it's easy to send values like ["aa", "bb"].
+```sh
+nimble test          # unit + end-to-end tests (needs libpcre2-8)
+./test.sh --help     # run the integration demo program
+```
 
-### Automatic Properties
+nap uses PCRE2 through a tiny dynamic binding in `src/nap/pcre2.nim`
+(`re`, `replace`), replacing Nim's PCRE1-based `std/nre`, which newer
+distributions no longer ship.
 
-These are properties that are handled internally, but will still be available to the user.
+## License
 
-`used (bool):` If the argument was used at all. For instance if "-b" was provided, used will be true.
-
-`value (string):` The value it has when parsed. For instance in "--foo=200" foo.value = "200". The value will always be a string.
-
-`ikind (string):` This is used internally to differentiate between different kinds of flag and value kinds.
-
-`aikind (string):` This is used internally to differentiate between different kinds of flag and value kinds in alts.
-
-`count (int):` How many times a flag was repeated. For instance, count of 'c' in `-ccc` would be 3.
-
-## Methods
-
-`add_arg:` Register an argument to be considered.
-
-`parse_args:` Do the processing. Optional parameters list can be sent, else it uses the default one.
-
-`get_arg:` Get an argument object.
-
-`get_args:` Get all argument objects.
-
-`get_argtail:` Get the rest of the arguments.
-
-`add_header:` Include a line that will appear at the top.
-
-`add_note:` Include a line that will appear in the notes at the bottom.
-
-`add_example:` Add an example to show in the help. Receives title and content. Content can have multiple lines.
-If a line starts with # it is treated as a comment.
-
-`print_help:` Prints the help.
-
-`print_version:` Prints the version.
-
-# Parsing
-
-These will try to parse a provided value to a specific type.
-
-If no value was manually provided it uses the "value" property that was used when creating the argument.
-
-`obj.get_int(): int`
-
-`obj.get_float(): float`
-
-`obj.get_bool(): bool`
-
-## Help
-
-Using --help will show a summary of all available arguments, headers, examples, and notes.
-
-## Version
-
-Using --version will show all the headers.
+MIT, see [LICENSE](LICENSE).
